@@ -4,6 +4,9 @@
 --   release Alt    commit the highlighted window
 --   Alt+Escape     cancel without changing focus
 --
+-- The overlay only appears after Alt has been held for SHOW_DELAY_MS, so a
+-- quick Alt+Tab tap switches silently without flashing the switcher.
+--
 -- Focus is NOT changed while cycling. The overlay shows the selection and the
 -- switch happens once on commit. That avoids workspace-switch flicker while
 -- tabbing and keeps the MRU order intact: the committed window moves to the
@@ -13,15 +16,18 @@
 -- The overlay is a small Quickshell daemon that watches the state file.
 
 local statePath = (os.getenv("XDG_RUNTIME_DIR") or "/tmp") .. "/hypr-switcher.state"
+local SHOW_DELAY_MS = 120
 
 local session = {
   active = false,
+  shown = false,
   order = {},
   index = 1,
   anchor = nil,
 }
 
 local releaseTimer
+local showTimer
 
 local function writeState(mode, order, selected)
   local f = io.open(statePath, "w")
@@ -41,11 +47,20 @@ local function altHeld()
   return hl.is_key_down("Alt_L") == true or hl.is_key_down("Alt_R") == true
 end
 
+local function cancelShowTimer()
+  if showTimer then
+    showTimer:set_enabled(false)
+    showTimer = nil
+  end
+end
+
 local function resetSession()
   session.active = false
+  session.shown = false
   session.order = {}
   session.index = 1
   session.anchor = nil
+  cancelShowTimer()
   if releaseTimer then releaseTimer:set_enabled(false) end
   writeState("hide")
 end
@@ -156,6 +171,7 @@ local function startSession(backward)
   if n < 2 then return end
 
   session.active = true
+  session.shown = false
   session.order = order
   session.anchor = activePresent and order[1] or nil
   if activePresent then
@@ -165,7 +181,20 @@ local function startSession(backward)
   end
 
   releaseTimer:set_enabled(true)
-  renderSelection()
+
+  -- Defer the overlay so a quick tap switches without ever showing it.
+  cancelShowTimer()
+  showTimer = hl.timer(function()
+    showTimer = nil
+    if not session.active or session.shown then return end
+    if altHeld() then
+      session.shown = true
+      renderSelection()
+    else
+      commit()
+    end
+  end, { timeout = SHOW_DELAY_MS, type = "oneshot" })
+  showTimer:set_enabled(true)
 end
 
 local function step(delta)
@@ -181,7 +210,9 @@ local function step(delta)
   end
 
   session.index = ((session.index - 1 + delta) % n) + 1
-  renderSelection()
+  if session.shown then
+    renderSelection()
+  end
 end
 
 hl.bind("ALT + Tab", function() step(1) end, {

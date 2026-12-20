@@ -4,6 +4,7 @@ A KDE / driftwm-style `Alt+Tab` window switcher for **Hyprland** (Lua config) wi
 
 - Frozen MRU list — first `Tab` goes to the previously focused window, further presses dig deeper
 - Focus changes only on commit (release `Alt`), so workspaces don't flash while cycling
+- Overlay appears after a 120 ms hold, so a quick tap switches silently without flashing the menu
 - Quick-tap `Alt+Tab` toggles between the last two windows; after picking any window once, `Alt+Tab` bunny-hops directly between those two
 - `Alt+Shift+Tab` cycles backward
 - `Alt+Escape` cancels without changing focus
@@ -68,7 +69,7 @@ Holding `Tab` repeats. With only one window the switcher does nothing.
 
 ## How it works
 
-`hypr/switcher.lua` freezes the current MRU order using Hyprland's `focus_history_id`, tracks the highlighted index, and writes the order plus selection to `$XDG_RUNTIME_DIR/hypr-switcher.state`. A 10 ms timer watches for `Alt` release, then focuses the selected window once. Because focus is not changed while cycling, Hyprland moves the committed window to the front and keeps the origin window second, preserving the intuitive "switch back" order.
+`hypr/switcher.lua` freezes the current MRU order using Hyprland's `focus_history_id`, tracks the highlighted index, and writes the order plus selection to `$XDG_RUNTIME_DIR/hypr-switcher.state`. A 10 ms timer watches for `Alt` release, then focuses the selected window once. The overlay write is deferred by `SHOW_DELAY_MS` (120 ms) so quick taps commit without showing the menu. Because focus is not changed while cycling, Hyprland moves the committed window to the front and keeps the origin window second, preserving the intuitive "switch back" order.
 
 `quickshell/switcher/shell.qml` watches the state file and renders the overlay with `ScreencopyView` thumbnails and desktop-entry icons. The window is an overlay layer surface with an empty input mask and no keyboard focus.
 
